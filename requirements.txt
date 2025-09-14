@@ -1,0 +1,13 @@
+streamlit
+langchain
+langchain-google-genai
+langchain-community
+faiss-cpu
+sentence-transformers
+torch
+pymupdf
+python-docx
+openai
+moviepy
+Pillow
+python-dotenv

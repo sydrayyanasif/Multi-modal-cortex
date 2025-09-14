@@ -1,0 +1,10 @@
+div.stButton > button {
+    background-color: #4285F4; /* Google Blue */
+    color: white;
+    border-radius: 12px;
+    padding: 10px 24px;
+    font-weight: bold;
+}
+h1, h2, h3 {
+    color: #4285F4;
+}
