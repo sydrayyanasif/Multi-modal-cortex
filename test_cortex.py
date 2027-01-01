@@ -42,7 +42,8 @@ class Checks(unittest.TestCase):
                 ws.location("../test")
 
     def test_tool(self):
-        with patch("langchain.agents.create_agent") as mock:
+        import langchain.agents as agents
+        with patch.object(agents, 'create_agent') as mock:
             get_agent(["Paris is the capital"], object())
             tool = mock.call_args.kwargs["tools"][0]
             self.assertIn("Paris", tool.invoke({"query": "capital"}))
