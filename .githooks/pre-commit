@@ -1,0 +1,5 @@
+#!/bin/sh
+if git diff --cached --name-only --diff-filter=ACMR | grep -Ev '(^|/)\.env\.example$' | grep -Eq '(^|/)\.env($|\.)'; then
+ echo 'Remove private dotenv files from staging' >&2
+ exit 1
+fi

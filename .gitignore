@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+workspaces/
+.venv/
+__pycache__/
+*.pyc
+.streamlit/
+.pytest_cache/
+.ruff_cache/

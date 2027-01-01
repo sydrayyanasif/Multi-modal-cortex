@@ -1,62 +1,58 @@
-import os
-import fitz  # PyMuPDF
+from pathlib import Path
+from io import BytesIO
+from zipfile import ZipFile
 from docx import Document
-import pptx # PowerPoint ke liye
-import pandas as pd # Excel ke liye
-from dotenv import load_dotenv
+from openpyxl import load_workbook
+from pptx import Presentation
+from pypdf import PdfReader
 
-# .env file se API keys load karna
-load_dotenv()
 
-# --- Text Extractors ---
+def extract(name, data):
+    ext = Path(name).suffix.lower()
+    if ext not in {".pdf", ".docx", ".pptx", ".xlsx"}:
+        raise ValueError("Unsupported format")
+    if len(data) > 10_000_000:
+        raise ValueError("File exceeds 10 MB")
+    stream = BytesIO(data)
+    if ext != ".pdf":
+        with ZipFile(stream) as archive:
+            if sum(f.file_size for f in archive.infolist()) > 40_000_000:
+                raise ValueError("Office file too large")
+        stream.seek(0)
+    if ext == ".pdf":
+        return "\n".join(p.extract_text() or "" for p in PdfReader(stream).pages)
+    if ext == ".docx":
+        return "\n".join(p.text for p in Document(stream).paragraphs)
+    if ext == ".pptx":
+        return "\n".join(
+            s.text
+            for p in Presentation(stream).slides
+            for s in p.shapes
+            if s.has_text_frame
+        )
+    book = load_workbook(stream, read_only=True, data_only=True)
+    try:
+        return "\n".join(
+            " ".join(str(v) for v in row if v is not None)
+            for ws in book
+            for row in ws.values
+        )
+    finally:
+        book.close()
 
-def get_docx_text(file_bytes):
-    # Word document se text nikalne wala function
-    doc = Document(file_bytes)
-    return "\n".join([para.text for para in doc.paragraphs])
 
-def get_pdf_text(file_bytes):
-    # PDF file se text nikalne wala function
-    doc = fitz.open(stream=file_bytes, filetype="pdf")
-    return "".join([page.get_text() for page in doc])
-
-def get_pptx_text(file_bytes):
-    # PowerPoint file se text nikalne wala function
-    presentation = pptx.Presentation(file_bytes)
-    text = ""
-    for slide in presentation.slides:
-        for shape in slide.shapes:
-            if hasattr(shape, "text"):
-                text += shape.text + "\n"
-    return text
-
-def get_xlsx_text(file_bytes):
-    # Excel file ki sabhi sheets se text nikalne wala function
-    df = pd.read_excel(file_bytes, sheet_name=None)
-    text = ""
-    for sheet_name, sheet_data in df.items():
-        text += f"--- Sheet: {sheet_name} ka Content ---\n"
-        text += sheet_data.to_string() + "\n\n"
-    return text
-
-# --- Master File Processing Function ---
-
-def process_files_for_workspace(uploaded_files):
-    # Yeh master function sabhi files ko process karke ek final text banata hai
-    final_text = ""
-    for file in uploaded_files:
-        file_bytes = file
-        # File ka extension (type) check karte hain
-        file_extension = os.path.splitext(file.name)[1].lower()
-
-        if file_extension == ".pdf":
-            final_text += get_pdf_text(file_bytes.getvalue())
-        elif file_extension == ".docx":
-            final_text += get_docx_text(file_bytes)
-        elif file_extension == ".pptx":
-            final_text += get_pptx_text(file_bytes)
-        elif file_extension == ".xlsx":
-            final_text += get_xlsx_text(file_bytes)
-        
-        final_text += f"\n\n--- {file.name} ka content yahan khatam hua ---\n\n"
-    return final_text
+def passages(files):
+    result = []
+    if not files or len(files) > 10:
+        raise ValueError("Choose one to ten documents")
+    for f in files:
+        text = extract(f.name, f.getvalue()).strip()
+        if not text:
+            raise ValueError("No readable text. Scans require OCR first.")
+        if len(text) > 500_000:
+            raise ValueError("Too much text in one file")
+        result.extend(
+            f"[{f.name} · {i // 800 + 1}] " + text[i : i + 900]
+            for i in range(0, len(text), 800)
+        )
+    return result

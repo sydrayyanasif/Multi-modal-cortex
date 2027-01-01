@@ -1,36 +1,35 @@
-import os
-from langchain_community.vectorstores import FAISS
-from langchain_community.embeddings import HuggingFaceEmbeddings
+import json, re
+from pathlib import Path
 
-# Workspaces save karne ke liye directory
-WORKSPACE_DIR = "workspaces"
-os.makedirs(WORKSPACE_DIR, exist_ok=True)
+ROOT = Path("workspaces")
 
-# Embedding model ko globally define kar rahe hain taaki consistent rahe
-EMBEDDING_MODEL = HuggingFaceEmbeddings(model_name="all-miniLM-L6-v2")
+
+def location(name):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", name):
+        raise ValueError("Use letters, digits, dash or underscore")
+    file = ROOT / (name + ".json")
+    if file.is_symlink() or file.resolve().parent != ROOT.resolve():
+        raise ValueError("Invalid workspace")
+    return file
+
+
+def save_workspace(name, chunks):
+    file = location(name)
+    ROOT.mkdir(exist_ok=True)
+    with file.open("x", encoding="utf8") as out:
+        json.dump(chunks, out)
+
 
 def get_workspaces():
-    """Workspaces folder se sabhi available projects ki list deta hai."""
-    return [d for d in os.listdir(WORKSPACE_DIR) if os.path.isdir(os.path.join(WORKSPACE_DIR, d))]
+    return sorted(p.stem for p in ROOT.glob("*.json") if not p.is_symlink())
 
-def save_workspace(workspace_name, vectorstore):
-    """Naye workspace ko computer par save karta hai."""
-    if not workspace_name:
-        return False, "Workspace name cannot be empty."
-    
-    workspace_path = os.path.join(WORKSPACE_DIR, workspace_name)
-    os.makedirs(workspace_path, exist_ok=True)
-    
-    # Vector store (humari library) ko save karte hain
-    vectorstore.save_local(os.path.join(workspace_path, "vectorstore_faiss"))
-    return True, f"Workspace '{workspace_name}' saved successfully."
 
-def load_workspace(workspace_name):
-    """Purane, saved workspace ko load karta hai."""
-    workspace_path = os.path.join(WORKSPACE_DIR, workspace_name, "vectorstore_faiss")
-    if not os.path.exists(workspace_path):
-        return None
-    
-    # Same embedding model use karke vector store ko load karte hain
-    vectorstore = FAISS.load_local(workspace_path, EMBEDDING_MODEL, allow_dangerous_deserialization=True)
-    return vectorstore
+def load_workspace(name):
+    chunks = json.loads(location(name).read_text("utf8"))
+    if (
+        not isinstance(chunks, list)
+        or not chunks
+        or not all(isinstance(s, str) for s in chunks)
+    ):
+        raise ValueError("Invalid workspace")
+    return chunks
